@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: meidem
-Version: 1.0.6
+Version: 2.0.0
 Summary: Multi-grid Epic Interpolator for limb DarkEning Models
 Author-email: Icaro Meidem <seu_email@exemplo.com>
 License: MIT License
@@ -356,7 +356,7 @@ r = meidem.get_ld_coefficients(
 
 **Reference:** Claret, A. et al. (2025), A&A 699, A97 — [doi:10.1051/0004-6361/202554578](https://doi.org/10.1051/0004-6361/202554578)
 
-**Atmospheric model:** ATLAS (plane-parallel, 1D).
+**Atmospheric model:** PHOENIX (spherical symmetry, NewEra grid) — high spectral resolution (~10⁶ wavelengths, 0.1–6.0 μm). Solar abundance only, fixed ξ = 1.0 km/s.
 
 **Passbands:** JWST (F210M, F277W, F322W2, F444W, G235H, G235M, G395H, G395M, PRISM, SOSS1, SOSS2)
 
@@ -553,7 +553,7 @@ If you use MEIDEM in your research, please cite the package and the grid(s) you 
 - Claret & Southworth (2022), A&A 664, A128 — [doi:10.1051/0004-6361/202244278](https://doi.org/10.1051/0004-6361/202244278)
 - Claret (2017), A&A 600, A30 — [doi:10.1051/0004-6361/201629705](https://doi.org/10.1051/0004-6361/201629705)
 - Claret & Bloemen (2011), A&A 529, A75 — [doi:10.1051/0004-6361/201116451](https://doi.org/10.1051/0004-6361/201116451)
-- Claret et al. (2025), A&A 699, A97 — [doi:10.1051/0004-6361/202554578](https://doi.org/10.1051/0004-6361/202554578)
+- Claret et al. (2025), A&A 699, A97 — [doi:10.1051/0004-6361/202554770](https://doi.org/10.1051/0004-6361/202554770)
 - Magic et al. (2015), A&A 573, A90 — [doi:10.1051/0004-6361/201423804](https://doi.org/10.1051/0004-6361/201423804)
 
 **Key references used in this documentation:**
