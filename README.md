@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/meidem)](https://pypi.org/project/meidem/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Tests](https://github.com/icaromeidem/meidem/actions/workflows/tests.yml/badge.svg)](https://github.com/icaromeidem/meidem/actions/workflows/tests.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20189894.svg)](https://doi.org/10.5281/zenodo.20189894)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20189893.svg)](https://doi.org/10.5281/zenodo.20189893)
 
 MEIDEM is a Python package that provides a unified interface for interpolating stellar **limb darkening (LD) coefficients** from multiple published grids. Instead of dealing with different table formats, column names, and interpolation strategies for each grid, you call a single function — `get_ld_coefficients()` — and MEIDEM handles the rest.
 
@@ -140,19 +140,19 @@ print(df_ld)
 
 ## Supported Grids
 
-MEIDEM currently supports four published grids. Each covers a different combination of atmospheric models, LD laws, and photometric passbands.
+MEIDEM currently supports six published grids. Each covers a different combination of atmospheric models, LD laws, and photometric passbands.
 
 ---
 
 ### 1. `kostogryz2022` — Kostogryz et al. (2022), MPS-ATLAS
 
-**Reference:** Kostogryz, N. V. et al. (2022), A&A — [doi:10.1051/0004-6361/202140376](https://doi.org/10.1051/0004-6361/202140376)
+**Reference:** Kostogryz, N. M. et al. (2022), A&A 666, A60 — [doi:10.1051/0004-6361/202243722](https://doi.org/10.1051/0004-6361/202243722)
 
 **Atmospheric model:** MPS-ATLAS — a modern 1D plane-parallel model developed at the Max Planck Institute for Solar System Research. It covers a wide range of metallicities and is one of the most up-to-date grids available for exoplanet transit modeling.
 
 **Passbands:** TESS, Kepler, CHEOPS, PLATO
 
-**Grid limits:** Teff ≈ 3500–10000 K · logg ≈ 2.0–5.0 · [Fe/H] ≈ −5.0 to +1.0
+**Grid limits:** Teff ≈ 3500–9000 K · logg ≈ 3.0–5.0 · [Fe/H] ≈ −5.0 to +1.5
 
 **Microturbulence (xi):** Not applicable — this grid does not depend on xi.
 
@@ -178,7 +178,7 @@ r = meidem.get_ld_coefficients(
 
 ### 2. `claret2022` — Claret & Southworth (2022), A&A 664, A128
 
-**Reference:** Claret, A. & Southworth, J. (2022), A&A 664, A128 — [doi:10.1051/0004-6361/202244278](https://doi.org/10.1051/0004-6361/202244278)
+**Reference:** Claret, A. & Southworth, J. (2022), A&A 664, A128 — [doi:10.1051/0004-6361/202243827](https://doi.org/10.1051/0004-6361/202243827)
 
 **Atmospheric model:** ATLAS (plane-parallel, 1D).
 
@@ -242,6 +242,18 @@ r = meidem.get_ld_coefficients(
 | `'A'` | ATLAS | Covers all metallicities; default for most stars |
 | `'P'` | PHOENIX | More realistic for cool stars (Teff < 5000 K); [Fe/H] = 0.0 only |
 
+**PHOENIX geometry (`geometry`):** Only used with `mod='P'`. For each star, Claret (2017) gives coefficients from more than one treatment of the spherical models near the limb.
+
+| Key | Treatment | Laws |
+|-----|-----------|------|
+| `'quasi-spherical'` | Fits only the stellar core, without the drop-off near the limb. Default. | All except `y` |
+| `'r-method'` | Shifts the profile to the maximum of its derivative with respect to r (Espinoza & Jordán 2015) | All except `y` |
+| `'spherical'` | Fits the full spherical profile | `4coeff` only |
+
+The PHOENIX tables merge PHOENIX-COND (2300–12000 K) and PHOENIX-DRIFT (1500–3000 K). MEIDEM uses COND from 2300 K up and DRIFT below that, without interpolating between them, so the coefficients jump at 2300 K.
+
+> **Results from versions before 2.0.1:** with `grid='claret2017'` and `mod='P'`, earlier versions did not separate the geometries or the two sets of models, and the value returned could come from any of them. Please recompute those coefficients.
+
 **When to use:** This grid is ideal when you want to **compare multiple LD laws for TESS** — for example, to assess how much the choice of law affects the recovered Rp/R*. The `4coeff` law provides the most accurate physical description; `quadratic` is most compatible with transit fitting codes like batman.
 
 ```python
@@ -275,9 +287,9 @@ r = meidem.get_ld_coefficients(
 
 **Atmospheric models:** ATLAS and PHOENIX
 
-**Passbands:** Kepler (`Kp`), CoRoT (`C`), Spitzer ch1 (`S1`), Spitzer ch2 (`S2`)
+**Passbands:** Kepler (`Kp`), CoRoT (`C`), Spitzer ch1 (`S1`), Spitzer ch2 (`S2`). The Spitzer passbands are only available for ATLAS (`mod='A'`).
 
-**Laws available:** quadratic, root-square, logarithmic, 4coeff, linear, y
+**Laws available:** quadratic, root-square, logarithmic, 4coeff, linear. The key `y` returns the gravity-darkening coefficient, which is not a limb-darkening law.
 
 **Microturbulence (xi):** Same as Claret 2017 — applies to ATLAS only. **Always set `xi` explicitly when using `mod='A'`.**
 
@@ -300,7 +312,7 @@ r = meidem.get_ld_coefficients(
 
 ### 5. `claret2025` — Claret et al. (2025), A&A 699, A97
 
-**Reference:** Claret, A. et al. (2025), A&A 699, A97 — [doi:10.1051/0004-6361/202554578](https://doi.org/10.1051/0004-6361/202554578)
+**Reference:** Claret, A. et al. (2025), A&A 699, A97 — [doi:10.1051/0004-6361/202554770](https://doi.org/10.1051/0004-6361/202554770)
 
 **Atmospheric model:** PHOENIX (spherical symmetry, NewEra grid) — high spectral resolution (~10⁶ wavelengths, 0.1–6.0 μm). Solar abundance only, fixed ξ = 1.0 km/s.
 
@@ -331,7 +343,7 @@ r = meidem.get_ld_coefficients(
 
 **Passbands:** Kepler, CoRoT, Bessell (H, J, K), Johnson (U, B, V, R, I, J, K), SDSS (u, g, r, i, z), Strömgren (u, v, b, y), MK (J, K, L, Lp, M), WFC3 grism
 
-**Grid limits:** Teff ≈ 3935–7053 K · logg ≈ 1.5–5.0 · [Fe/H] ≈ −3.0 to 0.0
+**Grid limits:** Teff ≈ 3941–6990 K · logg ≈ 1.5–5.0 · [Fe/H] ≈ −3.0 to 0.0
 
 **Laws available:**
 
@@ -405,14 +417,14 @@ Each grid covers a finite region of stellar parameter space. Stars outside the g
 
 | Grid | Teff range (K) | logg range | [Fe/H] range | Model |
 |------|---------------|------------|--------------|-------|
-| `kostogryz2022` | 3500 – 10000 | 2.0 – 5.0 | −5.0 to +1.5 | MPS-ATLAS |
+| `kostogryz2022` | 3500 – 9000 | 3.0 – 5.0 | −5.0 to +1.5 | MPS-ATLAS |
 | `claret2022` | 3500 – 50000 | 0.0 – 5.0 | −5.0 to +1.0 | ATLAS |
 | `claret2017` (ATLAS) | 3500 – 50000 | 0.0 – 5.0 | −5.0 to +1.0 | ATLAS |
-| `claret2017` (PHOENIX) | 2300 – 12000 | 2.5 – 6.0 | 0.0 only | PHOENIX |
+| `claret2017` (PHOENIX) | 1500 – 12000 | 2.5 – 6.0 | 0.0 only | PHOENIX |
 | `claret2011` (ATLAS) | 3500 – 50000 | 0.0 – 5.0 | −5.0 to +1.0 | ATLAS |
-| `claret2011` (PHOENIX) | 2300 – 12000 | 2.5 – 6.0 | 0.0 only | PHOENIX |
+| `claret2011` (PHOENIX) | 2000 – 9800 | 3.5 – 5.0 | 0.0 only | PHOENIX |
 | `claret2025` | 2400 – 7800 | 3.0 – 5.5 | solar only (ξ = 1 km/s fixed) | PHOENIX (spherical) |
-| `magic2013` | 3935 – 7053 | 1.5 – 5.0 | −3.0 to 0.0 | 3D RHD STAGGER |
+| `magic2013` | 3941 – 6990 | 1.5 – 5.0 | −3.0 to 0.0 | 3D RHD STAGGER |
 
 **Notes on specific grids:**
 
@@ -420,7 +432,7 @@ Each grid covers a finite region of stellar parameter space. Stars outside the g
 
 - **`claret2025`:** Based on spherically symmetric PHOENIX NewEra models computed at very high spectral resolution (~10⁶ wavelength points, 0.1–6.0 μm). Solar abundance only, fixed microturbulence ξ = 1.0 km/s. Covers only 11 JWST passbands (NIRCam, NIRISS, NIRSpec). Not suitable for optical photometry.
 
-- **`magic2013`:** Based on 3D RHD STAGGER-grid models — more physically realistic than 1D ATLAS/PHOENIX for FGK dwarfs near the main sequence, but with irregular coverage in parameter space. Points in sparse regions (particularly at low metallicity or extreme logg) may fall in interpolation gaps and raise `ValueError`. Limited to [Fe/H] ≥ −3.0 and Teff ≤ 7053 K.
+- **`magic2013`:** Based on 3D RHD STAGGER-grid models — more physically realistic than 1D ATLAS/PHOENIX for FGK dwarfs near the main sequence, but with irregular coverage in parameter space. Points in sparse regions (particularly at low metallicity or extreme logg) may fall in interpolation gaps and raise `ValueError`. Limited to [Fe/H] ≥ −3.0 and Teff ≤ 6990 K.
 
 **Note for cool M dwarfs (Teff < 5000 K):** Significant deviations between measured and theoretical LDCs (Δu₁, Δu₂ ≈ 0.2) have been observed in TESS light curves for stars cooler than ~5000 K (Patel & Espinoza 2022). For very cool stars (Teff < 3500 K), no grid in MEIDEM provides reliable 1D predictions — 3D MHD simulations are needed (Bhatia et al. 2025). Treat results with extra caution for these objects.
 ---
@@ -441,6 +453,7 @@ meidem.get_ld_coefficients(
     met     = 'L',              # str   — fitting method: 'L' or 'F'
     mod     = 'A',              # str   — atmospheric model: 'A' or 'P'
     verbose = False,            # bool  — print grid info
+    geometry = 'quasi-spherical',  # str — PHOENIX geometry (claret2017 with mod='P' only)
 )
 ```
 
@@ -456,13 +469,14 @@ meidem.get_ld_coefficients(
     'passband'    : 'TESS',           # passband used
     'grid'        : 'kostogryz2022',  # grid used
     'reference'   : 'Kostogryz et al. (2022)',
-    'doi'         : '10.1051/0004-6361/202140376',
+    'doi'         : '10.1051/0004-6361/202243722',
     'teff_input'  : 5778.0,
     'logg_input'  : 4.44,
     'feh_input'   : 0.0,
     'xi'          : None,               # float if Claret ATLAS, else None
     'met'         : None,               # str if Claret 2017/2011, else None
     'mod'         : None,               # str if Claret 2017/2011, else None
+    'geometry'    : None,               # str if Claret 2017 PHOENIX, else None
 }
 ```
 
@@ -487,16 +501,16 @@ If you use MEIDEM in your research, please cite the package and the grid(s) you 
   author  = {Meidem, Icaro and Emilio, Marcelo},
   title   = {{MEIDEM}: Multi-grid Epic Interpolator for limb DarkEning Models},
   year    = {2026},
-  version = {1.0.8},
-  doi     = {10.5281/zenodo.20189894},
+  version = {2.0.1},
+  doi     = {10.5281/zenodo.20189893},
   url     = {https://github.com/icaromeidem/meidem},
 }
 ```
 
 **Grid references:**
 
-- Kostogryz et al. (2022), A&A — [doi:10.1051/0004-6361/202140376](https://doi.org/10.1051/0004-6361/202140376)
-- Claret & Southworth (2022), A&A 664, A128 — [doi:10.1051/0004-6361/202244278](https://doi.org/10.1051/0004-6361/202244278)
+- Kostogryz et al. (2022), A&A 666, A60 — [doi:10.1051/0004-6361/202243722](https://doi.org/10.1051/0004-6361/202243722)
+- Claret & Southworth (2022), A&A 664, A128 — [doi:10.1051/0004-6361/202243827](https://doi.org/10.1051/0004-6361/202243827)
 - Claret (2017), A&A 600, A30 — [doi:10.1051/0004-6361/201629705](https://doi.org/10.1051/0004-6361/201629705)
 - Claret & Bloemen (2011), A&A 529, A75 — [doi:10.1051/0004-6361/201116451](https://doi.org/10.1051/0004-6361/201116451)
 - Claret et al. (2025), A&A 699, A97 — [doi:10.1051/0004-6361/202554770](https://doi.org/10.1051/0004-6361/202554770)

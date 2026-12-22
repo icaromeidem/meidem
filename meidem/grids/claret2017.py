@@ -11,6 +11,13 @@ PHOENIX tables (no xi, Z=0 only):
   tablea.parquet   → 4coeff       (a1LSM..a4LSM)
   tableu.parquet   → linear       (uLSM, uPCM)
 
+The PHOENIX tables hold, for the same (Teff, logg), one row per geometry:
+  "quasi-spherical" (Type q, default), "r-method" (Type r) and
+  "spherical" (Type s, 4coeff only).
+They also merge two sets of models that overlap between 2300 and 3000 K:
+PHOENIX-COND (2300-12000 K) and PHOENIX-DRIFT (1500-3000 K). COND is used
+from 2300 K up and DRIFT below, without interpolating between them.
+
 ATLAS tables (with xi, all metallicities):
   table25.parquet  → quadratic
   table26.parquet  → square-root
@@ -60,6 +67,10 @@ _VALID_PASSBANDS = ['TESS']
 _VALID_MET       = {'L', 'F'}
 _VALID_MOD       = {'A', 'P'}
 
+# PHOENIX geometry → last letter of the 'Type' column
+_GEOMETRY_CODES  = {'quasi-spherical': 'q', 'r-method': 'r', 'spherical': 's'}
+_COND_TEFF_MIN   = 2300.0   # K; below this only PHOENIX-DRIFT is tabulated
+
 
 class Claret2017Grid:
     """
@@ -74,14 +85,18 @@ class Claret2017Grid:
     met     : str   — 'L' (Least-Squares, default) | 'F' (Flux Conservation)
     mod     : str   — 'A' (ATLAS, default) | 'P' (PHOENIX)
     verbose : bool
+    geometry: str   — PHOENIX only: 'quasi-spherical' (default) | 'r-method' |
+                      'spherical' ('4coeff' law only)
     """
 
-    def __init__(self, law='quadratic', xi=2.0, met='L', mod='A', verbose=False):
+    def __init__(self, law='quadratic', xi=2.0, met='L', mod='A', verbose=False,
+                 geometry='quasi-spherical'):
         self.law     = law.lower()
         self.xi      = xi
         self.met     = met.upper()
         self.mod     = mod.upper()
         self.verbose = verbose
+        self.geometry = geometry.lower()
         self.passband = 'TESS'  # only passband available in this grid
 
         if self.law not in _LAW_TABLE_MAP:
@@ -95,6 +110,15 @@ class Claret2017Grid:
             raise ValueError(f"mod='{self.mod}' is invalid. Use 'A' (ATLAS) or 'P' (PHOENIX).")
         if self.mod == 'P' and self.law == 'y':
             raise ValueError("Law 'y' (GDC) is only available for mod='A' (ATLAS).")
+
+        if self.mod == 'P':
+            if self.geometry not in _GEOMETRY_CODES:
+                raise ValueError(
+                    f"geometry='{self.geometry}' is invalid.\n"
+                    f"Available options: {list(_GEOMETRY_CODES)}"
+                )
+            if self.geometry == 'spherical' and self.law != '4coeff':
+                raise ValueError("geometry='spherical' is only available for law='4coeff'.")
 
         phoenix_file, atlas_file = _LAW_TABLE_MAP[self.law]
         if self.mod == 'P' and phoenix_file is None:
@@ -125,6 +149,13 @@ class Claret2017Grid:
                     f"xi={self.xi} is not available.\n"
                     f"Available values: {avail_xi}"
                 )
+
+        # PHOENIX: keep one geometry and one model per (Teff, logg)
+        self._drift = None
+        if self.mod == 'P':
+            df = df[df['Type'].str.endswith('=' + _GEOMETRY_CODES[self.geometry])]
+            self._drift = df[df['Mod'].str.endswith('=PD')].dropna(subset=self._col_names)
+            df = df[df['Mod'].str.endswith('=PC')]
 
         # table24 (linear ATLAS) uses 'uCFM' instead of 'uPCM'
         if self.law == 'linear' and self.mod == 'A' and self.met == 'F':
@@ -159,7 +190,8 @@ class Claret2017Grid:
             xi_lbl  = f'  |  xi={self.xi} km/s' if self.mod == 'A' else ''
             print('=' * 62)
             print(f'CLARET 2017  |  TESS  |  {self.law}')
-            print(f'Model: {mod_lbl}  |  Method: {met_lbl}{xi_lbl}')
+            geo_lbl = f'  |  {self.geometry}' if self.mod == 'P' else ''
+            print(f'Model: {mod_lbl}  |  Method: {met_lbl}{xi_lbl}{geo_lbl}')
             print(f'Coefficients: {self._col_names}  |  Points: {len(self._Teff)}')
             print(f'Teff : [{self._Teff.min():.0f} – {self._Teff.max():.0f}] K')
             print(f'logg : [{self._logg.min():.1f} – {self._logg.max():.1f}]')
@@ -180,6 +212,14 @@ class Claret2017Grid:
         self.teff_min, self.teff_max = self._Teff.min(), self._Teff.max()
         self.logg_min, self.logg_max = self._logg.min(), self._logg.max()
         self.feh_min,  self.feh_max  = self._feh.min(),  self._feh.max()
+
+        if self._drift is not None:
+            pts = self._drift[['Teff', 'logg']].values.astype(float)
+            self._drift_interps = [
+                LinearNDInterpolator(pts, self._drift[c].values.astype(float))
+                for c in self._col_names
+            ]
+            self.teff_min = float(pts[:, 0].min())
 
     # ── Interpolation ─────────────────────────────────────────────────────────
     def get_coefficients(self, teff, logg, feh):
@@ -210,7 +250,9 @@ class Claret2017Grid:
 
         # PHOENIX grid: fixed Z → 2D interpolation (Teff, logg)
         if self._feh_fixed is not None:
-            result = [float(np.atleast_1d(f(teff, logg))[0]) for f in self._interps]
+            use_drift = self._drift is not None and teff < _COND_TEFF_MIN
+            interps   = self._drift_interps if use_drift else self._interps
+            result = [float(np.atleast_1d(f(teff, logg))[0]) for f in interps]
         else:
             result = [float(np.atleast_1d(f(teff, logg, feh))[0]) for f in self._interps]
 
@@ -224,7 +266,8 @@ class Claret2017Grid:
     # ── Static method called by __init__.py ───────────────────────────────────
     @staticmethod
     def interpolate(teff, logg, feh, passband='TESS', law='quadratic',
-                    xi=2.0, met='L', mod='A', verbose=False, **kwargs):
+                    xi=2.0, met='L', mod='A', verbose=False,
+                    geometry='quasi-spherical', **kwargs):
         """
         Static interface for calls from meidem.__init__.
 
@@ -232,7 +275,8 @@ class Claret2017Grid:
         -------
         tuple(list[float], dict) — (coefficients, metadata)
         """
-        grid   = Claret2017Grid(law=law, xi=xi, met=met, mod=mod, verbose=verbose)
+        grid   = Claret2017Grid(law=law, xi=xi, met=met, mod=mod, verbose=verbose,
+                                geometry=geometry)
         coeffs = grid.get_coefficients(teff, logg, feh)
         meta   = {
             'col_names': grid._col_names,

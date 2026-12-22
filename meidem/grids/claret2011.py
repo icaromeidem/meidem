@@ -8,9 +8,10 @@ Tables (parquet):
   table-af.parquet  → quadratic (a, b), root-square (c, d), logarithmic (e, f)
   tableeq5.parquet  → 4coeff (a1, a2, a3, a4)
   tableu.parquet    → linear (u)
-  tabley.parquet    → y / exponential (y)
+  tabley.parquet    → y: gravity-darkening coefficient (not a limb-darkening law) — uses logTeff
 
 Passbands: Kepler (Kp), CoRoT (C), Spitzer ch1 (S1), Spitzer ch2 (S2)
+           S1 and S2 are only tabulated for ATLAS
 
 Method: "L" = Least-Squares  |  "F" = Flux Conservation
 Model:  "A" = ATLAS           |  "P" = PHOENIX
@@ -57,6 +58,7 @@ _VALID_LAWS      = list(_LAW_TABLE_MAP.keys())
 _VALID_PASSBANDS = list(_PASSBAND_MAP.keys())
 _VALID_MET       = {'L', 'F'}
 _VALID_MOD       = {'A', 'P'}
+_ATLAS_ONLY_PASSBANDS = {'S1', 'S2'}
 
 
 class Claret2011Grid:
@@ -67,8 +69,8 @@ class Claret2011Grid:
     Parameters
     ----------
     law      : str   — 'quadratic' (default) | 'root-square' | 'logarithmic' |
-                       '4coeff' | 'linear' | 'y'
-    passband : str   — 'Kp' (Kepler) | 'C' (CoRoT) | 'S1' | 'S2' (Spitzer)
+                       '4coeff' | 'linear' | 'y' (gravity-darkening coefficient)
+    passband : str   — 'Kp' (Kepler) | 'C' (CoRoT) | 'S1' | 'S2' (Spitzer, ATLAS only)
     xi       : float — microturbulence in km/s (default 2.0)
     met      : str   — 'L' (Least-Squares, default) | 'F' (Flux Conservation)
     mod      : str   — 'A' (ATLAS, default) | 'P' (PHOENIX)
@@ -98,6 +100,10 @@ class Claret2011Grid:
             raise ValueError(f"met='{self.met}' is invalid. Use 'L' (Least-Squares) or 'F' (Flux Conservation).")
         if self.mod not in _VALID_MOD:
             raise ValueError(f"mod='{self.mod}' is invalid. Use 'A' (ATLAS) or 'P' (PHOENIX).")
+        if self.mod == 'P' and self.passband in _ATLAS_ONLY_PASSBANDS:
+            raise ValueError(
+                f"passband='{self.passband}' is only available for mod='A' (ATLAS) in Claret & Bloemen 2011."
+            )
 
         self._filepath  = os.path.join(_TABLES_DIR, _LAW_TABLE_MAP[self.law])
         self._col_names = list(_LAW_COLUMNS[self.law])
@@ -113,6 +119,10 @@ class Claret2011Grid:
             )
 
         df = pd.read_parquet(self._filepath)
+
+        # tabley (gravity darkening) uses logTeff
+        if 'logTeff' in df.columns and 'Teff' not in df.columns:
+            df['Teff'] = 10.0 ** df['logTeff']
 
         # Filter by xi
         if 'xi' in df.columns:

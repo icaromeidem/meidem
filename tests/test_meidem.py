@@ -30,7 +30,7 @@ COOL_STAR = dict(teff=3800, logg=4.8, feh=0.0)
 EXPECTED_KEYS = {
     'coefficients', 'n_coeffs', 'law', 'passband', 'grid',
     'reference', 'doi', 'teff_input', 'logg_input', 'feh_input',
-    'xi', 'met', 'mod',
+    'xi', 'met', 'mod', 'geometry',
 }
 
 
@@ -464,3 +464,128 @@ class TestAPI:
     def test_available_passbands_invalid_grid_raises(self):
         with pytest.raises(ValueError):
             meidem.available_passbands('invalid_grid')
+
+
+# ── Source paper DOIs ─────────────────────────────────────────────────────────
+
+# Checked against the publisher page or Crossref record of each paper
+EXPECTED_DOIS = {
+    'kostogryz2022': '10.1051/0004-6361/202243722',
+    'claret2022'   : '10.1051/0004-6361/202243827',
+    'claret2017'   : '10.1051/0004-6361/201629705',
+    'claret2011'   : '10.1051/0004-6361/201116451',
+    'claret2025'   : '10.1051/0004-6361/202554770',
+    'magic2013'    : '10.1051/0004-6361/201423804',
+}
+
+
+def test_grid_dois():
+    assert {k: g['doi'] for k, g in meidem._GRIDS.items()} == EXPECTED_DOIS
+
+
+def test_magic2013_rejects_stars_cooler_than_grid():
+    with pytest.raises(ValueError):
+        meidem.get_ld_coefficients(
+            teff=2500, logg=4.8, feh=-2.5,
+            passband='Kepler', grid='magic2013', law='quadratic')
+
+
+# ── Every advertised passband and law ─────────────────────────────────────────
+
+# Each passband with the first law, then each law with the first passband
+ADVERTISED = [
+    (grid, passband, info['laws'][0])
+    for grid, info in meidem._GRIDS.items() for passband in info['passbands']
+] + [
+    (grid, info['passbands'][0], law)
+    for grid, info in meidem._GRIDS.items() for law in info['laws'][1:]
+]
+
+
+@pytest.mark.parametrize('grid, passband, law', ADVERTISED)
+def test_advertised_passbands_and_laws_work(grid, passband, law):
+    r = meidem.get_ld_coefficients(
+        **SUN, passband=passband, grid=grid, law=law, xi=2.0)
+    assert all(math.isfinite(c) for c in r['coefficients'])
+
+
+def test_claret2022_2mass_k_matches_table_node():
+    # Table 3 of Claret & Southworth (2022): Teff=5750, logg=4.5, Z=0, xi=2
+    r = meidem.get_ld_coefficients(
+        teff=5750, logg=4.5, feh=0.0, passband='2MASS_K', grid='claret2022', xi=2.0)
+    assert r['coefficients'] == pytest.approx([0.5442, 0.2970], abs=1e-6)
+
+
+def test_claret2011_gravity_darkening_matches_table_node():
+    # tabley of Claret & Bloemen (2011): logTeff=3.628, logg=4.5, Z=0, xi=2, ATLAS, Kp
+    r = meidem.get_ld_coefficients(
+        teff=10**3.628, logg=4.5, feh=0.0, passband='Kp', grid='claret2011', law='y', xi=2.0)
+    assert r['coefficients'] == pytest.approx([0.5341], abs=1e-6)
+
+
+@pytest.mark.parametrize('passband', ['S1', 'S2'])
+def test_claret2011_spitzer_is_atlas_only(passband):
+    with pytest.raises(ValueError, match='only available for mod'):
+        meidem.get_ld_coefficients(
+            **SUN, passband=passband, grid='claret2011', mod='P')
+
+
+# ── claret2017 PHOENIX geometry ───────────────────────────────────────────────
+
+# Table nodes of Claret (2017), 4coeff law, Teff=4000, logg=4.5 (PHOENIX-COND)
+PHOENIX_4COEFF_NODES = {
+    'quasi-spherical': [2.3134, -3.3664, 3.1591, -1.0559],
+    'r-method'       : [1.0153, -0.7638, 0.8767, -0.3186],
+    'spherical'      : [5.0686, -8.7456, 7.6197, -2.3922],
+}
+
+
+def _phoenix2017(teff, logg, law='4coeff', **kwargs):
+    return meidem.get_ld_coefficients(
+        teff=teff, logg=logg, feh=0.0, passband='TESS',
+        grid='claret2017', law=law, mod='P', **kwargs)
+
+
+@pytest.mark.parametrize('geometry, expected', PHOENIX_4COEFF_NODES.items())
+def test_claret2017_phoenix_geometry_matches_table_node(geometry, expected):
+    r = _phoenix2017(4000, 4.5, geometry=geometry)
+    assert r['coefficients'] == pytest.approx(expected, abs=1e-6)
+    assert r['geometry'] == geometry
+
+
+def test_claret2017_phoenix_default_is_quasi_spherical():
+    r = _phoenix2017(4000, 4.5)
+    assert r['coefficients'] == pytest.approx(PHOENIX_4COEFF_NODES['quasi-spherical'], abs=1e-6)
+    assert r['geometry'] == 'quasi-spherical'
+
+
+@pytest.mark.parametrize('law', ['linear', 'quadratic', 'square-root', 'logarithmic', '4coeff'])
+def test_claret2017_phoenix_has_one_value_per_node(law):
+    from meidem.grids.claret2017 import Claret2017Grid
+    grid = Claret2017Grid(law=law, mod='P')
+    for table in (grid._df, grid._drift):
+        assert not table.duplicated(['Teff', 'logg']).any()
+
+
+def test_claret2017_phoenix_cond_from_2300_and_drift_below():
+    # Quasi-spherical quadratic nodes at logg=2.5: COND and DRIFT differ at 2300 K
+    cond = _phoenix2017(2300, 2.5, law='quadratic')['coefficients']
+    assert cond == pytest.approx([0.3685, 0.5069], abs=1e-6)
+    # Just below 2300 K the value follows the DRIFT node at 2300 K, not the COND one
+    drift = _phoenix2017(2299.999, 2.5, law='quadratic')['coefficients']
+    assert drift == pytest.approx([0.7666, 0.2018], abs=1e-4)
+
+
+def test_claret2017_spherical_needs_4coeff():
+    with pytest.raises(ValueError, match='4coeff'):
+        _phoenix2017(4000, 4.5, law='quadratic', geometry='spherical')
+
+
+def test_claret2017_invalid_geometry_raises():
+    with pytest.raises(ValueError, match='geometry'):
+        _phoenix2017(4000, 4.5, geometry='flat')
+
+
+def test_geometry_is_none_for_other_grids():
+    r = meidem.get_ld_coefficients(**SUN, passband='TESS', grid='kostogryz2022')
+    assert r['geometry'] is None
