@@ -82,20 +82,20 @@ r = meidem.get_ld_coefficients(**SUN, passband='TESS',
 print(f"Kostogryz+2022  nonlinear  TESS   : {r['coefficients']}")
 
 # Claret & Southworth 2022 — power-2 for TESS
-# Sun is a FGK dwarf → xi=2.0 km/s (Valenti & Fischer 2005)
+# xi=2.0 km/s: the only value tabulated at all metallicities
 r = meidem.get_ld_coefficients(**SUN, passband='TESS', grid='claret2022',
                                 xi=2.0)
 print(f"Claret2022      power-2    TESS   : {r['coefficients']}")
 
 # Claret 2017 — quadratic for TESS, ATLAS model, Least-Squares
-# Sun is a FGK dwarf → xi=2.0 km/s (Valenti & Fischer 2005)
+# xi=2.0 km/s: the only value tabulated at all metallicities
 r = meidem.get_ld_coefficients(**SUN, passband='TESS',
                                 grid='claret2017', law='quadratic',
                                 mod='A', met='L', xi=2.0)
 print(f"Claret2017      quadratic  TESS   : {r['coefficients']}")
 
 # Claret & Bloemen 2011 — quadratic for Kepler
-# Sun is a FGK dwarf → xi=2.0 km/s (Valenti & Fischer 2005)
+# xi=2.0 km/s: the only value tabulated at all metallicities
 r = meidem.get_ld_coefficients(**SUN, passband='Kp',
                                 grid='claret2011', law='quadratic',
                                 xi=2.0)
@@ -401,19 +401,16 @@ The power-2 law shows the lowest residuals and the smallest bias in recovered tr
 
 The `xi` parameter applies only to ATLAS-based grids (`claret2022`, `claret2017` with `mod='A'`, `claret2011` with `mod='A'`). It has no effect on MPS-ATLAS (`kostogryz2022`) or PHOENIX models. **Always set `xi` explicitly** — if omitted, MEIDEM defaults to 2.0 km/s and will emit a `UserWarning`.
 
-Microturbulence correlates primarily with Teff and logg (Bruntt et al. 2010; Valenti & Fischer 2005). The table below gives recommended values for the discrete grid points available in the Claret grids:
+Microturbulence varies with Teff and logg (e.g. Bruntt et al. 2010), but the tables limit the choice. The available values are **0, 1, 2, 4, 8** km/s, and only 2 km/s is tabulated at all metallicities, which is why it is the default.
 
-| Stellar type | logg range | Recommended xi | Reference |
-|--------------|-----------|---------------|-----------|
-| FGK main-sequence dwarfs | 4.0 – 5.0 | 2.0 km/s | Valenti & Fischer (2005) |
-| Subgiants / metal-poor stars | 3.5 – 4.0 | 1.0 km/s | Bruntt et al. (2010) |
-| Giants | 2.0 – 3.5 | 4.0 km/s | Bruntt et al. (2010) |
-| Supergiants | < 2.0 | 8.0 km/s | Gray (2008) |
-| Cool M dwarfs | — | use PHOENIX (`mod='P'`) | — |
+| Case | What to use |
+|------|-------------|
+| [Fe/H] ≠ 0 | `xi=2.0`; any other value raises a `ValueError` |
+| [Fe/H] = 0, measured microturbulence | the tabulated value closest to the measurement |
+| [Fe/H] = 0, no measurement | `xi=2.0` |
+| Cool M dwarfs | PHOENIX (`mod='P'`), which does not use `xi` |
 
-Available values in the grids: **0, 1, 2, 4, 8** km/s. The values other than 2 km/s are only tabulated for solar metallicity, so for [Fe/H] ≠ 0 use `xi=2.0`; any other value raises a `ValueError`. The gravity-darkening coefficient `y` of `claret2011` only has 2, 4 and 8 km/s.
-
-> **Note:** These are guidelines based on typical values in the literature. For precision work, determine xi from a spectroscopic analysis of your target star (e.g. by requiring no trend between Fe i line abundance and equivalent width).
+For the Sun the effect is small: changing `xi` from 1 to 2 km/s changes the quadratic coefficients of `claret2017` in the TESS passband by about 0.003 or less. The gravity-darkening coefficient `y` of `claret2011` only has 2, 4 and 8 km/s.
 
 ## Grid coverage and known limitations
 
@@ -527,10 +524,8 @@ If you use MEIDEM in your research, please cite the package and the grid(s) you 
 - Bruntt, H. et al. (2010), MNRAS 405, 1907 — [doi:10.1111/j.1365-2966.2010.16545.x](https://doi.org/10.1111/j.1365-2966.2010.16545.x)
 - Espinoza & Jordán (2015), MNRAS 450, 1879
 - Espinoza & Jordán (2016), MNRAS 457, 3573
-- Gray, D. F. (2008), *The Observation and Analysis of Stellar Photospheres*, 3rd ed., Cambridge University Press
 - Maxted (2023), MNRAS 519, 3723
 - Patel & Espinoza (2022), AJ 163, 228
-- Valenti, J. A. & Fischer, D. A. (2005), ApJS 159, 141 — [doi:10.1086/430500](https://doi.org/10.1086/430500)
 
 ---
 
