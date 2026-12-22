@@ -163,6 +163,10 @@ MEIDEM currently supports six published grids. Each covers a different combinati
 | `power2` | c, alpha | I(μ)/I(1) = 1 − c(1 − μ^α) |
 | `nonlinear` | a1, a2, a3, a4 | I(μ)/I(1) = 1 − Σ aₙ(1 − μ^(n/2)) |
 
+**Model sets (`model_set`):** The library has two sets of models. Set 2, the default, uses the Asplund et al. (2009) abundances and a mixing length that varies with the stellar parameters. Set 1 uses the Grevesse & Sauval (1998) abundances and a fixed mixing length.
+
+> **Results from versions before 2.0.1:** `law='nonlinear'` used set 1 while `law='power2'` used set 2, so the two laws did not come from the same models. Both now use set 2. The `power2` results do not change; use `model_set=1` to reproduce the old `nonlinear` ones.
+
 **When to use:** This is the **recommended grid for TESS and Kepler** as of 2022. Use `law='power2'` for most transit fitting applications — the power-2 law shows the lowest residuals and the smallest bias in recovered Rp/R* compared to the quadratic law for TESS photometry (Maxted 2023). Note that stars cooler than ~3500 K (cool M dwarfs) fall outside this grid.
 
 ```python
@@ -233,7 +237,7 @@ r = meidem.get_ld_coefficients(
 | Key | Method | When to use |
 |-----|--------|-------------|
 | `'L'` | LSM — Least-Squares | Minimizes residuals to the intensity profile. Most common; default. |
-| `'F'` | PCM/CFM — Flux Conservation | Ensures integrated flux is conserved. Preferred for generating synthetic light curves. |
+| `'F'` | PCM/CFM — Flux Conservation | Ensures integrated flux is conserved. Preferred for generating synthetic light curves. Not available for `4coeff`. |
 
 **Atmospheric models (`mod`):**
 
@@ -407,7 +411,7 @@ Microturbulence correlates primarily with Teff and logg (Bruntt et al. 2010; Val
 | Supergiants | < 2.0 | 8.0 km/s | Gray (2008) |
 | Cool M dwarfs | — | use PHOENIX (`mod='P'`) | — |
 
-Available values in the grids: **0, 1, 2, 4, 8** km/s.
+Available values in the grids: **0, 1, 2, 4, 8** km/s. The values other than 2 km/s are only tabulated for solar metallicity, so for [Fe/H] ≠ 0 use `xi=2.0`; any other value raises a `ValueError`. The gravity-darkening coefficient `y` of `claret2011` only has 2, 4 and 8 km/s.
 
 > **Note:** These are guidelines based on typical values in the literature. For precision work, determine xi from a spectroscopic analysis of your target star (e.g. by requiring no trend between Fe i line abundance and equivalent width).
 
@@ -454,6 +458,7 @@ meidem.get_ld_coefficients(
     mod     = 'A',              # str   — atmospheric model: 'A' or 'P'
     verbose = False,            # bool  — print grid info
     geometry = 'quasi-spherical',  # str — PHOENIX geometry (claret2017 with mod='P' only)
+    model_set = 2,              # int   — MPS-ATLAS model set, 1 or 2 (kostogryz2022 only)
 )
 ```
 
@@ -477,10 +482,11 @@ meidem.get_ld_coefficients(
     'met'         : None,               # str if Claret 2017/2011, else None
     'mod'         : None,               # str if Claret 2017/2011, else None
     'geometry'    : None,               # str if Claret 2017 PHOENIX, else None
+    'model_set'   : 2,                  # int if Kostogryz 2022, else None
 }
 ```
 
-**Raises `ValueError`** if parameters are outside grid limits.
+**Raises `ValueError`** if parameters are outside grid limits, or if the law, passband, or fitting method is not available for the grid.
 
 ### Discovery functions
 

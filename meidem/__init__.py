@@ -8,6 +8,7 @@ Supported grids
 ---------------
   'kostogryz2022' : Kostogryz+2022, MPS-ATLAS
                     Laws: 'nonlinear' (4coeff), 'power2'
+                    Model sets: 2 (default) and 1
                     Passbands: TESS, Kepler, CHEOPS, PLATO
 
   'claret2022'    : Claret & Southworth 2022, A&A 664, A128
@@ -182,6 +183,7 @@ def get_ld_coefficients(
     mod     = 'A',
     verbose = False,
     geometry = 'quasi-spherical',
+    model_set = 2,
 ):
     
     """
@@ -200,20 +202,25 @@ def get_ld_coefficients(
         E.g.: 'TESS', 'Kepler', 'Gaia_G', 'Kp', 'C'
     grid     : str, optional
         LD coefficient grid. Default: 'kostogryz2022'.
-        Options: 'kostogryz2022', 'claret2022', 'claret2017', 'claret2011'
+        Options: 'kostogryz2022', 'claret2022', 'claret2017', 'claret2011',
+                 'claret2025', 'magic2013'
     law      : str or None, optional
         Limb darkening law. If None, uses the grid default:
           - kostogryz2022 → 'power2'
           - claret2022    → 'power2'
           - claret2017    → 'quadratic'
           - claret2011    → 'quadratic'
+          - claret2025    → 'power2'
+          - magic2013     → 'quadratic'
     xi       : float, optional
         Microturbulence in km/s (ATLAS only). Default: 2.0.
-        Available values: 0, 1, 2, 4, 8.
+        Available values: 0, 1, 2, 4, 8. For [Fe/H] other than 0.0 the
+        tables only have xi=2.0.
         Always set explicitly — if omitted, a UserWarning is emitted.
     met      : str, optional
         Fitting method (Claret 2017/2011 only).
         'L' = Least-Squares (default) | 'F' = Flux Conservation
+        The '4coeff' law only has 'L'.
     mod      : str, optional
         Atmospheric model (Claret 2017/2011 only).
         'A' = ATLAS (default) | 'P' = PHOENIX
@@ -222,6 +229,10 @@ def get_ld_coefficients(
     geometry : str, optional
         Treatment of the spherical PHOENIX models (Claret 2017 with mod='P' only).
         'quasi-spherical' (default) | 'r-method' | 'spherical' ('4coeff' law only)
+    model_set : int, optional
+        MPS-ATLAS model set (Kostogryz 2022 only).
+        2 (default) = Asplund et al. (2009) abundances, variable mixing length
+        1 = Grevesse & Sauval (1998) abundances, fixed mixing length
 
     Returns
     -------
@@ -240,6 +251,7 @@ def get_ld_coefficients(
         'met'          : str|None     — fitting method (None if not applicable)
         'mod'          : str|None     — atmospheric model (None if not applicable)
         'geometry'     : str|None     — PHOENIX geometry (Claret 2017 with mod='P' only)
+        'model_set'    : int|None     — MPS-ATLAS model set (Kostogryz 2022 only)
 
     Examples
     --------
@@ -283,11 +295,15 @@ def get_ld_coefficients(
             f"Use meidem.available_grids() for details."
         )
 
+    met = met.upper()
+    mod = mod.upper()
+    geometry = geometry.lower()
+
     # ── 2. Warn se xi não foi passado explicitamente ──────────
     xi_explicit = xi is not _XI_DEFAULT
     if not xi_explicit:
         xi = 2.0  # aplica o default real aqui
-        if grid in _ATLAS_GRIDS and mod.upper() == 'A':
+        if grid == 'claret2022' or (grid in _ATLAS_GRIDS and mod == 'A'):
             warnings.warn(
                 "Using default microturbulence xi=2.0 km/s. "
                 "Available values: 0, 1, 2, 4, 8 km/s. "
@@ -310,16 +326,36 @@ def get_ld_coefficients(
     }
     if law is None:
         law = _default_law[grid]
+    law = law.lower()
+
+    if law not in grid_info['laws']:
+        raise ValueError(
+            f"law='{law}' is not available for grid '{grid}'.\n"
+            f"Available options: {grid_info['laws']}"
+        )
+    if grid == 'claret2017' and passband not in grid_info['passbands']:
+        raise ValueError(
+            f"passband='{passband}' is not available for grid '{grid}'.\n"
+            f"Available options: {grid_info['passbands']}"
+        )
+    if grid == 'claret2025' and feh != 0.0:
+        warnings.warn(
+            "The claret2025 grid only has solar metallicity: "
+            f"[Fe/H]={feh} was ignored.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     # ── 4. Get from Cache or Instantiate Interpolator ─────────
     InterpolatorClass = grid_info['class']
     
     
-    cache_key = (grid, passband, law, xi, met, mod, geometry)
+    cache_key = (grid, passband, law, xi, met, mod, geometry, model_set)
 
     if cache_key not in _GRID_CACHE:
         if grid == 'kostogryz2022':
-            obj = InterpolatorClass(passband=passband, law=law, verbose=verbose)
+            obj = InterpolatorClass(passband=passband, law=law, verbose=verbose,
+                                    model_set=model_set)
         elif grid == 'claret2022':
             obj = InterpolatorClass(passband=passband, xi=xi, verbose=verbose)
         elif grid == 'claret2017':
@@ -338,7 +374,7 @@ def get_ld_coefficients(
     cached_grid = _GRID_CACHE[cache_key]
     coeffs = cached_grid.get_coefficients(teff, logg, feh)
 
-    _uses_atlas_xi = grid in _ATLAS_GRIDS and mod.upper() == 'A'
+    _uses_atlas_xi = grid == 'claret2022' or (grid in _ATLAS_GRIDS and mod == 'A')
     _uses_claret   = grid in ('claret2017', 'claret2011')
 
     return {
@@ -353,9 +389,10 @@ def get_ld_coefficients(
         'logg_input'  : logg,
         'feh_input'   : feh,
         'xi'          : xi  if _uses_atlas_xi else None,
-        'met'         : met if _uses_claret   else None,
+        'met'         : met if _uses_claret and law != 'y' else None,
         'mod'         : mod if _uses_claret else ('A' if grid == 'claret2022' else None),    
-        'geometry'    : geometry if grid == 'claret2017' and mod.upper() == 'P' else None,
+        'geometry'    : geometry if grid == 'claret2017' and mod == 'P' else None,
+        'model_set'   : model_set if grid == 'kostogryz2022' else None,
     }
 
 

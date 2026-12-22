@@ -100,7 +100,7 @@ class Claret2022Grid:
 
         # Filter by xi (column Vel)
         if 'Vel' in df.columns:
-            avail_xi = sorted(df['Vel'].unique())
+            avail_xi = [float(v) for v in sorted(df['Vel'].unique())]
             df = df[df['Vel'] == self.xi].reset_index(drop=True)
             if len(df) == 0:
                 raise ValueError(
@@ -138,7 +138,12 @@ class Claret2022Grid:
 
     # ── Interpolator ──────────────────────────────────────────────────────────
     def _build_interpolator(self):
-        pts = np.column_stack((self._Teff, self._logg, self._feh))
+        # If Z is constant (xi other than 2), use 2D interpolator (Teff, logg)
+        self._feh_fixed = len(np.unique(self._feh)) == 1
+        if self._feh_fixed:
+            pts = np.column_stack((self._Teff, self._logg))
+        else:
+            pts = np.column_stack((self._Teff, self._logg, self._feh))
         self._interp_g = LinearNDInterpolator(pts, self._g)
         self._interp_h = LinearNDInterpolator(pts, self._h)
         self.teff_min, self.teff_max = self._Teff.min(), self._Teff.max()
@@ -167,13 +172,19 @@ class Claret2022Grid:
             errs.append(f"logg={logg:.2f} outside [{self.logg_min:.1f}, {self.logg_max:.1f}]")
         if not (self.feh_min <= feh <= self.feh_max):
             errs.append(f"[Fe/H]={feh:.2f} outside [{self.feh_min:.2f}, {self.feh_max:.2f}]")
+            if self.feh_min == self.feh_max and self.xi != 2.0:
+                errs.append(
+                    f"with xi={self.xi} the table only has solar metallicity; "
+                    f"use xi=2.0 for other [Fe/H] values"
+                )
         if errs:
             raise ValueError(
                 "Parameters outside the Claret & Southworth 2022 grid limits:\n  " + "\n  ".join(errs)
             )
 
-        g_val = float(np.atleast_1d(self._interp_g(teff, logg, feh))[0])
-        h_val = float(np.atleast_1d(self._interp_h(teff, logg, feh))[0])
+        point = (teff, logg) if self._feh_fixed else (teff, logg, feh)
+        g_val = float(np.atleast_1d(self._interp_g(*point))[0])
+        h_val = float(np.atleast_1d(self._interp_h(*point))[0])
 
         if np.isnan(g_val) or np.isnan(h_val):
             raise ValueError(

@@ -57,7 +57,7 @@ _LAW_COLUMNS = {
     'quadratic'  : {'L': ['aLSM', 'bLSM'],                       'F': ['aPCM', 'bPCM']},
     'square-root': {'L': ['cLSM', 'dLSM'],                       'F': ['cPCM', 'dPCM']},
     'logarithmic': {'L': ['eLSM', 'fLSM'],                       'F': ['ePCM', 'fPCM']},
-    '4coeff'     : {'L': ['a1LSM', 'a2LSM', 'a3LSM', 'a4LSM'],   'F': ['a1LSM', 'a2LSM', 'a3LSM', 'a4LSM']},
+    '4coeff'     : {'L': ['a1LSM', 'a2LSM', 'a3LSM', 'a4LSM'],   'F': None},   # Least-Squares only
     'linear'     : {'L': ['uLSM'],                                'F': ['uPCM']},
     'y'          : {'L': ['y'],                                   'F': ['y']},
 }
@@ -108,6 +108,8 @@ class Claret2017Grid:
             raise ValueError(f"met='{self.met}' is invalid. Use 'L' (Least-Squares) or 'F' (Flux Conservation).")
         if self.mod not in _VALID_MOD:
             raise ValueError(f"mod='{self.mod}' is invalid. Use 'A' (ATLAS) or 'P' (PHOENIX).")
+        if self.law == '4coeff' and self.met == 'F':
+            raise ValueError("law='4coeff' is only available for met='L' (Least-Squares) in Claret 2017.")
         if self.mod == 'P' and self.law == 'y':
             raise ValueError("Law 'y' (GDC) is only available for mod='A' (ATLAS).")
 
@@ -142,7 +144,7 @@ class Claret2017Grid:
 
         # Filter by xi (ATLAS only)
         if 'xi' in df.columns:
-            avail_xi = sorted(df['xi'].unique())
+            avail_xi = [float(v) for v in sorted(df['xi'].unique())]
             df = df[df['xi'] == self.xi].reset_index(drop=True)
             if len(df) == 0:
                 raise ValueError(
@@ -243,6 +245,11 @@ class Claret2017Grid:
             errs.append(f"logg={logg:.2f} outside [{self.logg_min:.1f}, {self.logg_max:.1f}]")
         if not (self.feh_min <= feh <= self.feh_max):
             errs.append(f"[Fe/H]={feh:.2f} outside [{self.feh_min:.2f}, {self.feh_max:.2f}]")
+            if self.feh_min == self.feh_max and self.xi != 2.0 and self.mod == 'A':
+                errs.append(
+                    f"with xi={self.xi} the table only has solar metallicity; "
+                    f"use xi=2.0 for other [Fe/H] values"
+                )
         if errs:
             raise ValueError(
                 "Parameters outside the Claret 2017 grid limits:\n  " + "\n  ".join(errs)
