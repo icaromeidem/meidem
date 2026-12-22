@@ -25,7 +25,7 @@ Available laws:
 Reference:
 Claret, A. et al. (2025)
 A&A 699, A97
-https://doi.org/10.1051/0004-6361/202554578
+https://doi.org/10.1051/0004-6361/202554770
 """
 
 import os

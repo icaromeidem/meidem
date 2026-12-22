@@ -152,6 +152,10 @@ class Magic2013Grid:
 
         df = pd.read_parquet(_TABLE_FILE)
 
+        # One model in the source table has Teff = 0 K (missing value). Kept as a
+        # node, it would let the triangulation reach stars cooler than the grid.
+        df = df[df['Teff'] > 0]
+
         df['System'] = df['System'].astype(str).str.strip().str.lower()
         df['Band'] = df['Band'].fillna('').astype(str).str.strip().str.lower()
         df['Band'] = df['Band'].replace('nan', '')

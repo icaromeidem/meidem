@@ -11,8 +11,9 @@ Tables (parquet):
 Available passbands: TESS, Kepler, CHEOPS, PLATO
 
 Reference:
-  Kostogryz, N. V. et al. (2022)
-  https://doi.org/10.1051/0004-6361/202140376
+  Kostogryz, N. M. et al. (2022)
+  A&A 666, A60
+  https://doi.org/10.1051/0004-6361/202243722
 """
 
 import os

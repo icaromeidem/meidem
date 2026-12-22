@@ -25,8 +25,11 @@ Supported grids
   'claret2011'    : Claret & Bloemen 2011, A&A 529, A75
                     Laws: 'quadratic', 'root-square', 'logarithmic',
                            '4coeff', 'linear', 'y'
-                    Passbands: Kepler (Kp), CoRoT (C), Spitzer (S1, S2)
+                    Passbands: Kepler (Kp), CoRoT (C), Spitzer (S1, S2; ATLAS only)
                     Models: ATLAS (mod='A'), PHOENIX (mod='P')
+
+  In the Claret 2017 and 2011 grids, 'y' is the gravity-darkening
+  coefficient, not a limb-darkening law.
 
   'claret2025'    : Claret et al. 2025, A&A 699, A97
                     Laws: 'power2', '4coeff'
@@ -93,7 +96,7 @@ _GRIDS = {
         'model'     : 'MPS-ATLAS',
         'laws'      : ['nonlinear', 'power2'],
         'passbands' : ['TESS', 'Kepler', 'CHEOPS', 'PLATO'],
-        'doi'       : '10.1051/0004-6361/202140376',
+        'doi'       : '10.1051/0004-6361/202243722',
         'xi' : None,   
 
     },
@@ -104,9 +107,10 @@ _GRIDS = {
         'laws'      : ['power2'],
         'passbands' : ['TESS', 'Kepler', 'Gaia_G', 'Gaia_BP', 'Gaia_RP',
                        'SDSS_u', 'SDSS_g', 'SDSS_r', 'SDSS_i', 'SDSS_z',
+                       'Stromgren_u', 'Stromgren_v', 'Stromgren_b', 'Stromgren_y',
                        'Johnson_U', 'Johnson_B', 'Johnson_V', 'Johnson_R', 'Johnson_I',
                        '2MASS_J', '2MASS_H', '2MASS_K'],
-        'doi'       : '10.1051/0004-6361/202244278',
+        'doi'       : '10.1051/0004-6361/202243827',
         'xi' : [0, 1, 2, 4, 8],
 
     },
@@ -137,7 +141,7 @@ _GRIDS = {
         'passbands' : ['F210M', 'F277W', 'F322W2', 'F444W',
                     'G235H', 'G235M', 'G395H', 'G395M', 'PRISM',
                     'SOSS1', 'SOSS2'],
-        'doi'       : '10.1051/0004-6361/202554578',
+        'doi'       : '10.1051/0004-6361/202554770',
         'xi'        : None,  
     },
 
@@ -177,6 +181,7 @@ def get_ld_coefficients(
     met     = 'L',
     mod     = 'A',
     verbose = False,
+    geometry = 'quasi-spherical',
 ):
     
     """
@@ -214,6 +219,9 @@ def get_ld_coefficients(
         'A' = ATLAS (default) | 'P' = PHOENIX
     verbose  : bool, optional
         If True, prints grid info and coefficients. Default: False.
+    geometry : str, optional
+        Treatment of the spherical PHOENIX models (Claret 2017 with mod='P' only).
+        'quasi-spherical' (default) | 'r-method' | 'spherical' ('4coeff' law only)
 
     Returns
     -------
@@ -231,6 +239,7 @@ def get_ld_coefficients(
         'xi'           : float|None   — microturbulence (None if PHOENIX or kostogryz2022)
         'met'          : str|None     — fitting method (None if not applicable)
         'mod'          : str|None     — atmospheric model (None if not applicable)
+        'geometry'     : str|None     — PHOENIX geometry (Claret 2017 with mod='P' only)
 
     Examples
     --------
@@ -239,24 +248,24 @@ def get_ld_coefficients(
     >>> # Kostogryz+2022 — power-2 for TESS
     >>> r = meidem.get_ld_coefficients(5778, 4.44, 0.0, 'TESS', grid='kostogryz2022', law='power2')
     >>> r['coefficients']
-    [0.412, 0.631]
+    [0.655, 0.594]
 
     >>> # Claret & Southworth 2022 — power-2 for Kepler
     >>> r = meidem.get_ld_coefficients(5778, 4.44, 0.0, 'Kepler', grid='claret2022', xi=2.0)
     >>> r['coefficients']
-    [0.398, 0.618]
+    [0.745, 0.667]
 
     >>> # Claret 2017 — quadratic for TESS, ATLAS, Least-Squares
     >>> r = meidem.get_ld_coefficients(5778, 4.44, 0.0, 'TESS',
     ...     grid='claret2017', law='quadratic', mod='A', met='L', xi=2.0)
     >>> r['coefficients']
-    [0.321, 0.287]
+    [0.302, 0.277]
 
     >>> # Claret & Bloemen 2011 — quadratic for Kepler
     >>> r = meidem.get_ld_coefficients(5778, 4.44, 0.0, 'Kp',
     ...     grid='claret2011', law='quadratic', xi=2.0)
     >>> r['coefficients']
-    [0.415, 0.295]
+    [0.398, 0.265]
 
     Raises
     ------
@@ -306,7 +315,7 @@ def get_ld_coefficients(
     InterpolatorClass = grid_info['class']
     
     
-    cache_key = (grid, passband, law, xi, met, mod)
+    cache_key = (grid, passband, law, xi, met, mod, geometry)
 
     if cache_key not in _GRID_CACHE:
         if grid == 'kostogryz2022':
@@ -314,7 +323,8 @@ def get_ld_coefficients(
         elif grid == 'claret2022':
             obj = InterpolatorClass(passband=passband, xi=xi, verbose=verbose)
         elif grid == 'claret2017':
-            obj = InterpolatorClass(law=law, xi=xi, met=met, mod=mod, verbose=verbose)
+            obj = InterpolatorClass(law=law, xi=xi, met=met, mod=mod, verbose=verbose,
+                                    geometry=geometry)
         elif grid == 'claret2011':
             obj = InterpolatorClass(law=law, passband=passband, xi=xi, met=met, mod=mod, verbose=verbose)
         elif grid == 'claret2025': 
@@ -345,6 +355,7 @@ def get_ld_coefficients(
         'xi'          : xi  if _uses_atlas_xi else None,
         'met'         : met if _uses_claret   else None,
         'mod'         : mod if _uses_claret else ('A' if grid == 'claret2022' else None),    
+        'geometry'    : geometry if grid == 'claret2017' and mod.upper() == 'P' else None,
     }
 
 

@@ -15,7 +15,7 @@ Single law: power-2
 Reference:
   Claret, A. & Southworth, J. (2022)
   A&A 664, A128
-  https://doi.org/10.1051/0004-6361/202244278
+  https://doi.org/10.1051/0004-6361/202243827
 """
 
 import os
@@ -51,7 +51,7 @@ _PASSBAND_MAP = {
     'Johnson_I'  : ('table3.parquet', 'gI', 'hI'),
     '2MASS_J'    : ('table3.parquet', 'gJ', 'hJ'),
     '2MASS_H'    : ('table3.parquet', 'gH', 'hH'),
-    '2MASS_K'    : ('table3.parquet', 'gK', 'hK'),
+    '2MASS_K'    : ('table3.parquet', 'gK', 'h'),   # the K-band h column is named 'h' in the source table
 }
 
 _VALID_PASSBANDS = list(_PASSBAND_MAP.keys())

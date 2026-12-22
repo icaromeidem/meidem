@@ -2,9 +2,9 @@ cff-version: 1.2.0
 message: "If you use MEIDEM in your research, please cite it using the metadata below."
 
 title: "MEIDEM: Multi-grid Epic Interpolator for limb DarkEning Models"
-version: 1.0.8
-date-released: "2026-05-14"
-doi: "10.5281/zenodo.20189894"
+version: 2.0.1
+date-released: "2026-12-21"
+doi: "10.5281/zenodo.20189893"
 
 authors:
   - family-names: Meidem
@@ -49,7 +49,7 @@ keywords:
 
 references:
   - type: article
-    title: "Limb-darkening coefficients for the TESS satellite"
+    title: "Limb and gravity-darkening coefficients for the TESS satellite at several metallicities, surface gravities, and microturbulent velocities"
     authors:
       - family-names: Claret
         given-names: Antonio
@@ -59,7 +59,7 @@ references:
     doi: "10.1051/0004-6361/201629705"
 
   - type: article
-    title: "Limb-darkening coefficients for in the TESS and Kepler passbands"
+    title: "Power-2 limb-darkening coefficients for the uvby, UBVRIJHK, SDSS ugriz, Gaia, Kepler, and TESS photometric systems. I. ATLAS stellar atmosphere models"
     authors:
       - family-names: Claret
         given-names: Antonio
@@ -68,16 +68,17 @@ references:
     journal: "Astronomy & Astrophysics"
     volume: 664
     year: 2022
-    doi: "10.1051/0004-6361/202244278"
+    doi: "10.1051/0004-6361/202243827"
 
   - type: article
-    title: "Limb-darkening and gravity-darkening coefficients for the TESS satellite at several metallicities, surface gravities, and microturbulence velocities"
+    title: "Stellar limb darkening. A new MPS-ATLAS library for Kepler, TESS, CHEOPS, and PLATO passbands"
     authors:
       - family-names: Kostogryz
-        given-names: Nadiia V.
+        given-names: Nadiia M.
     journal: "Astronomy & Astrophysics"
+    volume: 666
     year: 2022
-    doi: "10.1051/0004-6361/202140376"
+    doi: "10.1051/0004-6361/202243722"
 
   - type: article
     title: "Gravity and limb-darkening coefficients for the Kepler, CoRoT, Spitzer, uvby, UBVRIJHK, and Sloan photometric systems"
