@@ -30,7 +30,7 @@ COOL_STAR = dict(teff=3800, logg=4.8, feh=0.0)
 EXPECTED_KEYS = {
     'coefficients', 'n_coeffs', 'law', 'passband', 'grid',
     'reference', 'doi', 'teff_input', 'logg_input', 'feh_input',
-    'xi', 'met', 'mod', 'geometry',
+    'xi', 'met', 'mod', 'geometry', 'model_set',
 }
 
 
@@ -589,3 +589,89 @@ def test_claret2017_invalid_geometry_raises():
 def test_geometry_is_none_for_other_grids():
     r = meidem.get_ld_coefficients(**SUN, passband='TESS', grid='kostogryz2022')
     assert r['geometry'] is None
+
+
+# ── kostogryz2022 model sets ──────────────────────────────────────────────────
+
+# Table nodes of Kostogryz et al. (2022), TESS, Teff=5800, logg=4.5, [M/H]=0
+KOSTOGRYZ_NODES = [
+    (1, 'power2',    [0.659561, 0.580141]),
+    (2, 'power2',    [0.654080, 0.592552]),
+    (1, 'nonlinear', [0.606155, -0.198026, 0.594143, -0.328492]),
+    (2, 'nonlinear', [0.603003, -0.224857, 0.632300, -0.338845]),
+]
+
+
+@pytest.mark.parametrize('model_set, law, expected', KOSTOGRYZ_NODES)
+def test_kostogryz_model_set_matches_table_node(model_set, law, expected):
+    r = meidem.get_ld_coefficients(
+        teff=5800, logg=4.5, feh=0.0, passband='TESS', law=law, model_set=model_set)
+    assert r['coefficients'] == pytest.approx(expected, abs=2e-6)
+    assert r['model_set'] == model_set
+
+
+@pytest.mark.parametrize('law, expected', [(n[1], n[2]) for n in KOSTOGRYZ_NODES if n[0] == 2])
+def test_kostogryz_laws_use_the_same_set_by_default(law, expected):
+    r = meidem.get_ld_coefficients(teff=5800, logg=4.5, feh=0.0, passband='TESS', law=law)
+    assert r['coefficients'] == pytest.approx(expected, abs=2e-6)
+
+
+def test_kostogryz_invalid_model_set_raises():
+    with pytest.raises(ValueError, match='model_set'):
+        meidem.get_ld_coefficients(**SUN, passband='TESS', model_set=3)
+
+
+# ── Requests that a grid cannot answer must not return other values ───────────
+
+@pytest.mark.parametrize('kwargs, message', [
+    (dict(grid='claret2017', passband='Kepler', xi=2.0), 'passband'),
+    (dict(grid='claret2022', passband='TESS', law='quadratic', xi=2.0), 'law'),
+    (dict(grid='claret2017', passband='TESS', law='4coeff', met='F', xi=2.0), 'Least-Squares'),
+    (dict(grid='claret2017', passband='TESS', law='4coeff', met='F', mod='P'), 'Least-Squares'),
+    (dict(grid='claret2011', passband='Kp', law='4coeff', met='F', xi=2.0), 'Least-Squares'),
+    (dict(grid='claret2011', passband='Kp', law='y', xi=1.0), 'xi=1.0'),
+])
+def test_unavailable_combinations_raise(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        meidem.get_ld_coefficients(**SUN, **kwargs)
+
+
+@pytest.mark.parametrize('grid, passband', [
+    ('claret2022', 'TESS'), ('claret2017', 'TESS'), ('claret2011', 'Kp')])
+def test_xi_other_than_2_needs_solar_metallicity(grid, passband):
+    with pytest.raises(ValueError, match='use xi=2.0'):
+        meidem.get_ld_coefficients(
+            teff=5772, logg=4.438, feh=-0.5, passband=passband, grid=grid, xi=1.0)
+
+
+def test_claret2025_warns_about_metallicity():
+    with pytest.warns(UserWarning, match='solar metallicity'):
+        meidem.get_ld_coefficients(
+            teff=5772, logg=4.438, feh=-0.5, passband='PRISM', grid='claret2025')
+
+
+def test_returned_labels_are_normalised():
+    r = meidem.get_ld_coefficients(
+        **SUN, passband='Kp', grid='claret2011', law='Quadratic', met='l', mod='a', xi=2.0)
+    assert (r['law'], r['met'], r['mod']) == ('quadratic', 'L', 'A')
+
+
+def test_claret2022_reports_xi_even_if_mod_is_given():
+    r = meidem.get_ld_coefficients(
+        **SUN, passband='TESS', grid='claret2022', xi=2.0, mod='P')
+    assert r['xi'] == 2.0 and r['mod'] == 'A'
+
+
+def test_gravity_darkening_has_no_fitting_method():
+    r = meidem.get_ld_coefficients(
+        **SUN, passband='TESS', grid='claret2017', law='y', xi=2.0)
+    assert r['met'] is None
+
+
+@pytest.mark.parametrize('grid, passband', [
+    ('claret2022', 'TESS'), ('claret2017', 'TESS'), ('claret2011', 'Kp')])
+@pytest.mark.parametrize('xi', [0.0, 1.0, 2.0, 4.0, 8.0])
+def test_every_xi_works_for_solar_metallicity(grid, passband, xi):
+    r = meidem.get_ld_coefficients(**SUN, passband=passband, grid=grid, xi=xi)
+    assert all(math.isfinite(c) for c in r['coefficients'])
+    assert r['xi'] == xi

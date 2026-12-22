@@ -100,6 +100,10 @@ class Claret2011Grid:
             raise ValueError(f"met='{self.met}' is invalid. Use 'L' (Least-Squares) or 'F' (Flux Conservation).")
         if self.mod not in _VALID_MOD:
             raise ValueError(f"mod='{self.mod}' is invalid. Use 'A' (ATLAS) or 'P' (PHOENIX).")
+        if self.law == '4coeff' and self.met == 'F':
+            raise ValueError("law='4coeff' is only available for met='L' (Least-Squares) in Claret & Bloemen 2011.")
+        if self.mod == 'P':
+            self.xi = 2.0   # the only value tabulated for PHOENIX
         if self.mod == 'P' and self.passband in _ATLAS_ONLY_PASSBANDS:
             raise ValueError(
                 f"passband='{self.passband}' is only available for mod='A' (ATLAS) in Claret & Bloemen 2011."
@@ -126,7 +130,13 @@ class Claret2011Grid:
 
         # Filter by xi
         if 'xi' in df.columns:
+            avail_xi = [float(v) for v in sorted(df['xi'].unique())]
             df = df[df['xi'] == self.xi]
+            if len(df) == 0:
+                raise ValueError(
+                    f"xi={self.xi} is not available for law='{self.law}'.\n"
+                    f"Available values: {avail_xi}"
+                )
 
         # Filter by passband
         filt = _PASSBAND_MAP[self.passband]
@@ -216,6 +226,11 @@ class Claret2011Grid:
             errs.append(f"logg={logg:.2f} outside [{self.logg_min:.1f}, {self.logg_max:.1f}]")
         if not (self.feh_min <= feh <= self.feh_max):
             errs.append(f"[Fe/H]={feh:.2f} outside [{self.feh_min:.2f}, {self.feh_max:.2f}]")
+            if self.feh_min == self.feh_max and self.xi != 2.0 and self.mod == 'A':
+                errs.append(
+                    f"with xi={self.xi} the table only has solar metallicity; "
+                    f"use xi=2.0 for other [Fe/H] values"
+                )
         if errs:
             raise ValueError(
                 "Parameters outside the Claret & Bloemen 2011 grid limits:\n  " + "\n  ".join(errs)

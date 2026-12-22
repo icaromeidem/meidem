@@ -5,8 +5,9 @@ Limb darkening coefficient interpolator
 Grid: Kostogryz et al. (2022), MPS-ATLAS
 
 Tables (parquet):
-  table5.parquet — nonlinear law (4 coefficients): a1, a2, a3, a4
-  table6.parquet — power-2 law: c, alpha
+  table5.parquet — set 1: Grevesse & Sauval (1998) abundances, fixed mixing length
+  table6.parquet — set 2: Asplund et al. (2009) abundances, variable mixing length
+Both tables have the power-2 (c, alpha) and the nonlinear (a1, a2, a3, a4) laws.
 
 Available passbands: TESS, Kepler, CHEOPS, PLATO
 
@@ -24,11 +25,14 @@ from scipy.interpolate import LinearNDInterpolator
 # Path to the tables within the package
 _TABLES_DIR = os.path.join(os.path.dirname(__file__), '..', 'tables', 'kostogryz2022')
 
-# Map: law → (file, coefficient columns)
+# Map: law → coefficient columns
 _LAW_MAP = {
-    'nonlinear': ('table5.parquet', ['a1', 'a2', 'a3', 'a4']),
-    'power2'   : ('table6.parquet', ['c', 'alpha']),
+    'nonlinear': ['a1', 'a2', 'a3', 'a4'],
+    'power2'   : ['c', 'alpha'],
 }
+
+# Map: model set → file
+_SET_MAP = {1: 'table5.parquet', 2: 'table6.parquet'}
 
 _VALID_PASSBANDS = ['TESS', 'Kepler', 'CHEOPS', 'PLATO']
 _VALID_LAWS      = list(_LAW_MAP.keys())
@@ -44,9 +48,10 @@ class KostogryzGrid:
     passband : str   — 'TESS' | 'Kepler' | 'CHEOPS' | 'PLATO'
     law      : str   — 'power2' (default) | 'nonlinear'
     verbose  : bool
+    model_set: int   — 2 (default) | 1
     """
 
-    def __init__(self, passband='TESS', law='power2', verbose=False):
+    def __init__(self, passband='TESS', law='power2', verbose=False, model_set=2):
         self.passband = passband
         self.law      = law.lower()
         self.verbose  = verbose
@@ -62,7 +67,14 @@ class KostogryzGrid:
                 f"Available options: {_VALID_LAWS}"
             )
 
-        self._table_file, self._col_names = _LAW_MAP[self.law]
+        if model_set not in _SET_MAP:
+            raise ValueError(
+                f"model_set={model_set!r} is invalid for Kostogryz+2022. Use 1 or 2."
+            )
+
+        self.model_set   = model_set
+        self._table_file = _SET_MAP[model_set]
+        self._col_names  = list(_LAW_MAP[self.law])
         self._filepath = os.path.join(_TABLES_DIR, self._table_file)
         self._load_table()
         self._build_interpolator()
@@ -106,7 +118,7 @@ class KostogryzGrid:
 
         if self.verbose:
             print('=' * 62)
-            print(f'KOSTOGRYZ+2022  |  MPS-ATLAS  |  {self.passband}  |  {self.law}')
+            print(f'KOSTOGRYZ+2022  |  MPS-ATLAS set {self.model_set}  |  {self.passband}  |  {self.law}')
             print(f'Coefficients: {self._col_names}  |  Points: {len(self._Teff)}')
             print(f'Teff : [{self._Teff.min():.0f} – {self._Teff.max():.0f}] K')
             print(f'logg : [{self._logg.min():.1f} – {self._logg.max():.1f}]')
@@ -159,7 +171,8 @@ class KostogryzGrid:
 
     # ── Static method called by __init__.py ───────────────────────────────────
     @staticmethod
-    def interpolate(teff, logg, feh, passband='TESS', law='power2', verbose=False, **kwargs):
+    def interpolate(teff, logg, feh, passband='TESS', law='power2', verbose=False,
+                    model_set=2, **kwargs):
         """
         Static interface for calls from meidem.__init__.
 
@@ -167,7 +180,8 @@ class KostogryzGrid:
         -------
         tuple(list[float], dict) — (coefficients, metadata)
         """
-        grid   = KostogryzGrid(passband=passband, law=law, verbose=verbose)
+        grid   = KostogryzGrid(passband=passband, law=law, verbose=verbose,
+                               model_set=model_set)
         coeffs = grid.get_coefficients(teff, logg, feh)
         meta   = {
             'col_names': grid._col_names,
